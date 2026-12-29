@@ -2,7 +2,7 @@ FlowLab — Especificação Técnica do Projeto
 Versão: 1.0
 Tipo: projeto educacional de portfólio
 Objetivo principal: aprender a projetar, implementar, testar e operar uma plataforma SaaS com frontend, API, banco relacional, filas, processamento assíncrono, eventos e integração entre diferentes linguagens.
-Posicionamento: FlowLab é um projeto independente inspirado em padrões de produto SaaS de gestão de canais e automação de comunicação. Não é um clone oficial do ChipFlow, não utiliza sua marca, código, identidade visual ou serviços internos e não deve ser apresentado como produto afiliado a ele.
+Posicionamento: FlowLab é um projeto independente inspirado em padrões de produto SaaS de gestão de canais e automação de comunicação.
 
 1. Visão do produto
    O FlowLab será uma plataforma multiusuário para gerenciar canais de comunicação simulados, contatos que concederam consentimento, modelos de mensagens e campanhas de comunicação legítimas. A plataforma terá um motor de processamento assíncrono capaz de receber solicitações, criar jobs, processá-los por workers, conversar com um provedor simulado e mostrar o ciclo de vida no dashboard.

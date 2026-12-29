@@ -31,10 +31,14 @@ fi
 
 .venv/bin/ruff check app tests migrations
 .venv/bin/mypy app
-.venv/bin/pytest -q
+.venv/bin/pytest -q --cov=app --cov-report=term-missing
 
 cd "$ROOT/services/queue-service"
 npm ci
 npm run typecheck
 npm run build
 npm test
+
+cd "$ROOT/services/provider-adapter"
+go test -race -cover ./...
+go vet ./...
