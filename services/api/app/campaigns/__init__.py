@@ -1,0 +1,1 @@
+"""Campanhas, destinatários e mensagens."""
