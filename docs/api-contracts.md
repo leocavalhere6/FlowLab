@@ -131,6 +131,35 @@ Sem destinatário consentido, retorna `409` e conserva a reavaliação de elegib
 
 ## Contratos internos
 
-Endpoints entre serviços (outbox publisher → queue service, bridge → processor → adapter)
-serão documentados com versão própria quando esses serviços forem introduzidos nas Fases 4–6,
-permanecendo em rede privada e exigindo autenticação serviço-a-serviço.
+Todos os endpoints abaixo ficam na rede Docker privada e exigem `Authorization: Bearer
+<INTERNAL_SERVICE_TOKEN>`. O token compartilhado é somente configuração fictícia de
+desenvolvimento; produção exige um segredo dedicado. Logs nunca incluem esse cabeçalho.
+
+### Outbox Publisher → Queue Service
+
+`POST /internal/v1/events/campaign-dispatch-requested` recebe o envelope persistido com
+`event_id`, `event_type`, `workspace_id`, `aggregate_id`, `correlation_id`, `occurred_at` e
+`payload` (`campaign_id`, `workspace_id`, `message_ids`). O Queue Service valida UUIDs,
+versão e consistência do workspace/campaign e responde `202` depois de aceitar todos os jobs.
+IDs BullMQ estáveis no formato `message-{message_id}` deduplicam redelivery do mesmo evento.
+O publisher marca o evento `PUBLISHED` e as mensagens `QUEUED` somente após o `202`; erro
+mantém a outbox pendente para retry.
+
+### BullMQ Worker → Processing Service
+
+`POST /internal/v1/messages/process` recebe `job_id`, `workspace_id`, `campaign_id`,
+`message_id`, `correlation_id` e `attempt_number` (1–5). O Processor bloqueia a linha da
+mensagem, confirma todas as relações dentro do workspace, revalida estado do canal e o
+consentimento vigente e registra uma tentativa única por `(message_id, attempt_number)`.
+Revogação resulta em `SKIPPED_NO_CONSENT` sem retry; canal indisponível resulta em
+`SKIPPED_CHANNEL_UNAVAILABLE`; campanha cancelada resulta em `CANCELLED`.
+
+O Queue Service usa timeout configurado, retry exponencial de até cinco tentativas para
+falhas de rede/HTTP 5xx/429 e não repete HTTP 4xx. Jobs falhos ficam retidos para inspeção;
+`GET /internal/v1/metrics` expõe contagens waiting/active/completed/failed/delayed. Os
+health checks da fila estão em `/health/live` e `/health/ready`; no Processor, em
+`/internal/v1/health/live` e `/internal/v1/health/ready`.
+
+Nesta fase o Processor deixa a mensagem em `PROCESSING` e responde
+`provider_stage: PENDING_PHASE_6`: o adapter Go/provider sandbox e os estados finais de
+aceitação/entrega ainda pertencem à Fase 6.
