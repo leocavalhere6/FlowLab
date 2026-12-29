@@ -10,7 +10,7 @@ trabalho em [`AGENTS.md`](AGENTS.md).
 
 ## Status atual
 
-**Fase 1 concluída (API e persistência)** — primeira fatia (fundação) + Fase 1 completa:
+**Fase 2 implementada (frontend)** sobre a Fase 1 concluída (API e persistência):
 
 - `compose.yaml` com apenas PostgreSQL (volume persistente e healthcheck).
 - API FastAPI modular com configuração validada, logging JSON, `X-Request-ID` e CORS restrito.
@@ -22,14 +22,24 @@ trabalho em [`AGENTS.md`](AGENTS.md).
 - CRUD de contatos (soft delete) e consentimento auditável append-only (concessão,
   revogação, estado vigente e bloqueio por trigger no banco).
 - Auditoria de ações críticas em `audit_logs`; 4 migrations Alembic reproduzíveis.
+- Frontend Next.js com cadastro, login e sessão em cookie `HttpOnly`.
+- Layout responsivo com navegação, workspace ativo e troca entre workspaces associados.
+- Dashboard inicial com contagens da API e indicação explícita de simulação.
+- Gestão de canais sandbox: criação, edição, ativação/desativação e health check simulado.
+- Gestão de contatos: criação, edição, desativação e histórico de concessão/revogação de
+  consentimento.
+- Estados de carregamento, erro e vazio nas áreas principais; autorização de escrita refletida
+  pela interface e validada novamente pela API.
 
-Fases seguintes (frontend, templates/campanhas/outbox, BullMQ/Redis, processor Python,
-adapter Go, PgBouncer) serão implementadas incrementalmente.
+Fases seguintes (templates/campanhas/outbox, BullMQ/Redis, processor Python, adapter Go,
+PgBouncer) serão implementadas incrementalmente. Ainda não há teste end-to-end automatizado de
+navegador; os fluxos foram exercitados pelo proxy web/API com dados fictícios.
 
 ## Pré-requisitos
 
 - Docker + Docker Compose
 - Python 3.11+
+- Node.js 22+
 
 ## Executar localmente
 
@@ -45,6 +55,18 @@ python3 -m venv .venv
 ```
 
 A documentação interativa da API fica em `http://localhost:8000/docs`.
+
+Em outro terminal, inicie o frontend:
+
+```bash
+cp apps/web/.env.example apps/web/.env.local
+cd apps/web
+npm ci
+npm run dev
+```
+
+A interface fica em `http://localhost:3000`. O cadastro cria um usuário fictício e um workspace
+OWNER na API local.
 
 ## Fluxo básico (dados fictícios)
 
@@ -87,13 +109,13 @@ Contratos completos (rotas, papéis, campos e códigos de erro): [`docs/api-cont
 O script cria o banco isolado `flowlab_test`, aplica as migrations (`upgrade head`), executa
 `ruff`, `mypy` e `pytest`, e faz `downgrade base` ao final.
 
-O GitHub Actions executa os checks da API e do frontend em paralelo a cada push para `main`/
-`master`, pull request e execução manual. O job da API usa PostgreSQL 16 efêmero; o job web
-instala as dependências pelo lockfile, valida tipos e lint, executa Vitest e gera o build do
-Next.js. Vitest permite zero testes por enquanto; os testes existentes continuam sendo executados.
+O GitHub Actions executa os checks da API e do frontend em paralelo em cada push, pull request
+e execução manual. O job da API usa PostgreSQL 16 efêmero; o job web instala as dependências
+pelo lockfile, valida tipos e lint, executa Vitest e gera o build do Next.js.
 
 ## Documentação
 
 - [`docs/api-contracts.md`](docs/api-contracts.md) — contratos HTTP públicos
+- [`docs/frontend.md`](docs/frontend.md) — páginas, sessão e proxy web para a API
 - [`docs/database.md`](docs/database.md) — esquema e migrations
 - [`docs/decisions/`](docs/decisions/) — decisões arquiteturais registradas
