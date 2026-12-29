@@ -117,3 +117,33 @@ class Message(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class MessageAttempt(Base):
+    """Resultado idempotente de uma tentativa recebida pelo Processing Service."""
+
+    __tablename__ = "message_attempts"
+    __table_args__ = (
+        UniqueConstraint("message_id", "attempt_number", name="uq_message_attempts_message_number"),
+        CheckConstraint("attempt_number > 0", name="ck_message_attempts_number_positive"),
+        CheckConstraint(
+            "status IN ('PROCESSING', 'SKIPPED_NO_CONSENT', 'SKIPPED_CHANNEL_UNAVAILABLE', "
+            "'CANCELLED', 'RETRYABLE_FAILURE', 'PERMANENT_FAILURE')",
+            name="ck_message_attempts_status",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    attempt_number: Mapped[int] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
