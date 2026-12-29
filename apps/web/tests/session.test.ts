@@ -34,9 +34,22 @@ describe("guestCredentials", () => {
     expect(isGuestModeEnabled(environment)).toBe(true);
   });
 
+  it("uses fictitious defaults in development when guest variables are omitted", () => {
+    expect(guestCredentials({ APP_ENV: "development", NODE_ENV: "development" })).toEqual({
+      email: "guest@flowlab.example.com",
+      password: "dev_only_guest_access_change_me",
+    });
+    expect(isGuestModeEnabled({ APP_ENV: "development", NODE_ENV: "development" })).toBe(true);
+  });
+
+  it("keeps guest access enabled in a production-built container configured for development", () => {
+    expect(isGuestModeEnabled({ APP_ENV: "development", NODE_ENV: "production" })).toBe(true);
+  });
+
   it.each([
     { GUEST_MODE_ENABLED: "false", APP_ENV: "development" },
     { GUEST_MODE_ENABLED: "true", APP_ENV: "production" },
+    { NODE_ENV: "production" },
     { GUEST_MODE_ENABLED: "true", APP_ENV: "development", GUEST_EMAIL: "guest@example.com" },
   ])("disables guest mode for incomplete or production configuration: %s", (environment) => {
     expect(guestCredentials(environment)).toBeNull();
