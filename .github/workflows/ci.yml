@@ -97,3 +97,47 @@ jobs:
 
       - name: Build Next.js application
         run: npm run build
+
+  queue:
+    name: Queue Service · Node.js 22 · Redis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/queue-service
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      REDIS_URL: redis://localhost:6379
+      INTERNAL_SERVICE_TOKEN: ci_only_fictitious_internal_token
+      PROCESSOR_URL: http://127.0.0.1:8011
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/queue-service/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check TypeScript types
+        run: npm run typecheck
+
+      - name: Build Queue Service
+        run: npm run build
+
+      - name: Run Queue Service tests
+        run: npm test
