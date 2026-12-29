@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseSessionCookie } from "../lib/session";
+import { guestCredentials, isGuestModeEnabled } from "../lib/guest";
 
 describe("parseSessionCookie", () => {
   it("returns session values from a valid cookie", () => {
@@ -16,4 +17,29 @@ describe("parseSessionCookie", () => {
       expect(parseSessionCookie(value)).toBeNull();
     },
   );
+});
+
+describe("guestCredentials", () => {
+  it("returns server-side demo credentials only in an enabled non-production environment", () => {
+    const environment = {
+      GUEST_MODE_ENABLED: "true",
+      APP_ENV: "development",
+      GUEST_EMAIL: "guest@example.com",
+      GUEST_PASSWORD: "fictitious-password",
+    };
+    expect(guestCredentials(environment)).toEqual({
+      email: "guest@example.com",
+      password: "fictitious-password",
+    });
+    expect(isGuestModeEnabled(environment)).toBe(true);
+  });
+
+  it.each([
+    { GUEST_MODE_ENABLED: "false", APP_ENV: "development" },
+    { GUEST_MODE_ENABLED: "true", APP_ENV: "production" },
+    { GUEST_MODE_ENABLED: "true", APP_ENV: "development", GUEST_EMAIL: "guest@example.com" },
+  ])("disables guest mode for incomplete or production configuration: %s", (environment) => {
+    expect(guestCredentials(environment)).toBeNull();
+    expect(isGuestModeEnabled(environment)).toBe(false);
+  });
 });

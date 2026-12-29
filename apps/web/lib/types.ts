@@ -1,4 +1,4 @@
-export type Role = "OWNER" | "ADMIN" | "OPERATOR" | "VIEWER";
+export type Role = "OWNER" | "ADMIN" | "OPERATOR" | "VIEWER" | "GUEST";
 export type ChannelStatus = "CONNECTED" | "DISCONNECTED" | "DEGRADED" | "ERROR";
 export type ConsentAction = "GRANTED" | "REVOKED";
 export type TemplateStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
@@ -135,4 +135,7 @@ export interface DashboardSummary {
   contacts_total: number;
   contacts_active: number;
   consents_valid: number;
+  jobs: { waiting: number; active: number; completed: number; failed: number };
+  worker_available: boolean;
+  recent_failures: { message_id: string; attempt_number: number; error_code: string | null; occurred_at: string }[];
 }
