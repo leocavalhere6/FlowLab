@@ -1,5 +1,4 @@
-# Primeiro marco: apenas PostgreSQL.
-# Outros serviços serão adicionados conforme o plano incremental da spec.
+# API, publisher, processamento interno e fila em sandbox local.
 services:
   postgres:
     image: postgres:16-alpine
@@ -18,5 +17,120 @@ services:
       retries: 10
     restart: unless-stopped
 
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@postgres:5432/${POSTGRES_DB:-flowlab}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@postgres:5432/${POSTGRES_DB:-flowlab}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev_only_internal_service_token_change_me}
+      JWT_SECRET: ${JWT_SECRET:-dev_only_fictitious_secret_change_me}
+      CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:3000"]}'
+    ports:
+      - "${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  processor:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: ["uvicorn", "app.processor.main:app", "--host", "0.0.0.0", "--port", "8011"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@postgres:5432/${POSTGRES_DB:-flowlab}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev_only_internal_service_token_change_me}
+    ports:
+      - "127.0.0.1:${PROCESSOR_PORT:-8011}:8011"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/internal/v1/health/ready', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  queue-service:
+    build:
+      context: .
+      dockerfile: services/queue-service/Dockerfile
+    environment:
+      REDIS_URL: redis://redis:6379
+      PROCESSOR_URL: http://processor:8011
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev_only_internal_service_token_change_me}
+      APP_ENV: ${ENVIRONMENT:-development}
+      QUEUE_PORT: 8010
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
+      PROCESSOR_TIMEOUT_MS: ${PROCESSOR_TIMEOUT_MS:-8000}
+    ports:
+      - "127.0.0.1:${QUEUE_PORT:-8010}:8010"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8010/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      redis:
+        condition: service_healthy
+      processor:
+        condition: service_healthy
+    restart: unless-stopped
+
+  outbox-publisher:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: ["python", "-m", "app.outbox_publisher"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@postgres:5432/${POSTGRES_DB:-flowlab}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev_only_internal_service_token_change_me}
+      QUEUE_SERVICE_URL: http://queue-service:8010
+      OUTBOX_POLL_INTERVAL_SECONDS: ${OUTBOX_POLL_INTERVAL_SECONDS:-2}
+      OUTBOX_BATCH_SIZE: ${OUTBOX_BATCH_SIZE:-50}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      queue-service:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   postgres_data:
+  redis_data:
