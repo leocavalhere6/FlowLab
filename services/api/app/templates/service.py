@@ -21,7 +21,7 @@ from app.templates.schemas import (
 
 SUPPORTED_VARIABLES = frozenset({"first_name", "reference_code"})
 VARIABLE_PATTERN = re.compile(r"{{\s*([A-Za-z_][A-Za-z0-9_]*)\s*}}")
-WRITE_ROLES = (Role.OWNER, Role.ADMIN, Role.OPERATOR)
+WRITE_ROLES = (Role.OWNER, Role.ADMIN, Role.OPERATOR, Role.GUEST)
 
 
 def _response(template: Template) -> TemplateResponse:

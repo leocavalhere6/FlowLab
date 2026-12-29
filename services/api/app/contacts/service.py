@@ -21,7 +21,7 @@ from app.contacts.schemas import (
 from app.shared.enums import ConsentAction, Role
 from app.shared.errors import conflict, forbidden, not_found
 
-MANAGE_CONTACT_ROLES = (Role.OWNER, Role.ADMIN)
+MANAGE_CONTACT_ROLES = (Role.OWNER, Role.ADMIN, Role.GUEST)
 
 
 def _to_response(contact: Contact) -> ContactResponse:

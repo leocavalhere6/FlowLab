@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr = Field(default=SecretStr(DEV_JWT_SECRET))
     internal_service_token: SecretStr = Field(default=SecretStr(DEV_INTERNAL_SERVICE_TOKEN))
     queue_service_url: str = "http://queue-service:8010"
+    provider_adapter_url: str = "http://provider-adapter:8012"
+    provider_timeout_seconds: float = Field(default=8.0, gt=0, le=60)
+    guest_mode_enabled: bool = True
+    guest_email: str = "guest@flowlab.example.com"
+    guest_password: SecretStr = Field(default=SecretStr("dev_only_guest_access_change_me"))
     outbox_poll_interval_seconds: float = Field(default=2.0, gt=0, le=60)
     outbox_batch_size: int = Field(default=50, gt=0, le=500)
     jwt_algorithm: Literal["HS256"] = "HS256"
@@ -65,6 +70,8 @@ class Settings(BaseSettings):
             raise ValueError(
                 "INTERNAL_SERVICE_TOKEN deve ser configurado explicitamente em produção."
             )
+        if self.environment == "production" and self.guest_mode_enabled:
+            raise ValueError("GUEST_MODE_ENABLED deve ser false em produção.")
         return self
 
     @property
