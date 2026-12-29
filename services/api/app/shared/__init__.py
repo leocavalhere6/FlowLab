@@ -1,0 +1,1 @@
+"""Utilitários transversais (logging, middleware)."""
