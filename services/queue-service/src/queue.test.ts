@@ -2,7 +2,7 @@ import IORedis from "ioredis";
 import { Queue, UnrecoverableError } from "bullmq";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { processMessageJob } from "./bridge.js";
+import { markMessageRetryExhausted, processMessageJob } from "./bridge.js";
 import { parseCampaignDispatchEvent, type CampaignDispatchEvent, type MessageJob } from "./contracts.js";
 import { enqueueCampaignDispatch } from "./queue.js";
 
@@ -78,5 +78,24 @@ describe("processing bridge error classification", () => {
   it("retries server errors and stops retrying client errors", async () => {
     await expect(processMessageJob(payload, 1, async () => new Response(null, { status: 503 }))).rejects.toThrow("retryable HTTP 503");
     await expect(processMessageJob(payload, 1, async () => new Response(null, { status: 401 }))).rejects.toBeInstanceOf(UnrecoverableError);
+  });
+
+  it("finalizes an exhausted retry in the Processing Service", async () => {
+    await markMessageRetryExhausted(payload, 5, "QUEUE_RETRIES_EXHAUSTED", async (input, init) => {
+      expect(String(input)).toContain("/internal/v1/messages/retry-exhausted");
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        message_id: payload.message_id,
+        attempt_number: 5,
+        error_code: "QUEUE_RETRIES_EXHAUSTED",
+      });
+      expect(new Headers(init?.headers).get("X-Correlation-ID")).toBe(payload.correlation_id);
+      return new Response(null, { status: 200 });
+    });
+  });
+
+  it.each([408, 429, 500, 503])("classifies HTTP %s as retryable", async (status) => {
+    await expect(
+      processMessageJob(payload, 1, async () => new Response(null, { status })),
+    ).rejects.toThrow(`retryable HTTP ${status}`);
   });
 });

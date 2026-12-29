@@ -2,7 +2,7 @@ import { Queue, UnrecoverableError, Worker } from "bullmq";
 import type { Job, Queue as QueueType, Worker as WorkerType } from "bullmq";
 import type { Redis } from "ioredis";
 
-import { processMessageJob } from "./bridge.js";
+import { markMessageRetryExhausted, processMessageJob } from "./bridge.js";
 import { config } from "./config.js";
 import type { CampaignDispatchEvent, MessageJob } from "./contracts.js";
 
@@ -61,6 +61,19 @@ export function createMessageWorker(connection: Redis): Worker<MessageJob> {
       permanent: error instanceof UnrecoverableError,
       error_type: error.name,
     }));
+    if (job && (error instanceof UnrecoverableError || job.attemptsMade >= MAX_ATTEMPTS)) {
+      const errorCode = error instanceof UnrecoverableError
+        ? "QUEUE_PERMANENT_FAILURE"
+        : "QUEUE_RETRIES_EXHAUSTED";
+      void markMessageRetryExhausted(job.data, job.attemptsMade, errorCode).catch((finalizeError: unknown) => {
+        console.error(JSON.stringify({
+          event: "queue_failure_finalization_failed",
+          job_id: job.id,
+          message_id: job.data.message_id,
+          error_type: finalizeError instanceof Error ? finalizeError.name : "unknown",
+        }));
+      });
+    }
   });
   worker.on("completed", (job) => {
     console.info(JSON.stringify({
