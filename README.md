@@ -10,9 +10,9 @@ trabalho em [`AGENTS.md`](AGENTS.md).
 
 ## Status atual
 
-**Fase 3 implementada (templates, campanhas e outbox)** sobre as Fases 1 e 2 (API e frontend):
+**Fases 4 e 5 implementadas (fila e processamento Python)** sobre as Fases 0–3:
 
-- `compose.yaml` com apenas PostgreSQL (volume persistente e healthcheck).
+- `compose.yaml` com PostgreSQL, Redis, migração, API, outbox publisher, Queue Service e Processor.
 - API FastAPI modular com configuração validada, logging JSON, `X-Request-ID` e CORS restrito.
 - Health checks `/api/v1/health/live` e `/api/v1/health/ready` (checa PostgreSQL).
 - Cadastro/login com Argon2id + JWT HS256, rate limiting no login, `/auth/me`.
@@ -21,7 +21,7 @@ trabalho em [`AGENTS.md`](AGENTS.md).
 - CRUD de canais sandbox com health check simulado determinístico.
 - CRUD de contatos (soft delete) e consentimento auditável append-only (concessão,
   revogação, estado vigente e bloqueio por trigger no banco).
-- Auditoria de ações críticas em `audit_logs`; 4 migrations Alembic reproduzíveis.
+- Auditoria de ações críticas em `audit_logs`; 6 migrations Alembic reproduzíveis.
 - Frontend Next.js com cadastro, login e sessão em cookie `HttpOnly`.
 - Layout responsivo com navegação, workspace ativo e troca entre workspaces associados.
 - Dashboard inicial com contagens da API e indicação explícita de simulação.
@@ -32,15 +32,19 @@ trabalho em [`AGENTS.md`](AGENTS.md).
   ativo e arquivado.
 - Campanhas sandbox com seleção de contatos, contagem de elegibilidade, revalidação de
   consentimento ao despachar, cancelamento e mensagens idempotentes.
-- Outbox transacional `campaign.dispatch_requested.v1`; a publicação em fila e o envio sandbox
-  serão implementados em fases posteriores.
-- Migrations Alembic reproduzíveis até a versão 5 e páginas web de templates e campanhas.
+- Outbox transacional `campaign.dispatch_requested.v1` publicada no Queue Service com redelivery
+  idempotente e jobs BullMQ com IDs estáveis, retry exponencial e estado consultável.
+- Bridge HTTP autenticada com timeout entre o worker BullMQ e o Processing Service Python.
+- Processing Service revalida workspace, estado do canal e consentimento; registra tentativas
+  idempotentes em `message_attempts`.
+- Páginas web de templates e campanhas; os processos backend são iniciados pelo Compose.
 - Estados de carregamento, erro e vazio nas áreas principais; autorização de escrita refletida
   pela interface e validada novamente pela API.
 
-Fases seguintes (publisher, BullMQ/Redis, processor Python, adapter Go, PgBouncer) serão
-implementadas incrementalmente. Ainda não há teste end-to-end automatizado de
-navegador; os fluxos foram exercitados pelo proxy web/API com dados fictícios.
+Fases seguintes: adapter Go e simulador sandbox (Fase 6), depois PgBouncer e observabilidade
+operacional ampliada (Fase 7). Nesta etapa o Processing Service deixa mensagens no estado
+`PROCESSING`, aguardando a integração do provider da Fase 6. Ainda não há teste end-to-end de
+navegador.
 
 ## Pré-requisitos
 
@@ -52,13 +56,7 @@ navegador; os fluxos foram exercitados pelo proxy web/API com dados fictícios.
 
 ```bash
 cp .env.example .env          # credenciais fictícias de desenvolvimento
-docker compose up -d --wait postgres
-
-cd services/api
-python3 -m venv .venv
-.venv/bin/pip install -e ".[dev]"
-.venv/bin/alembic upgrade head
-.venv/bin/uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+docker compose up -d --build --wait
 ```
 
 A documentação interativa da API fica em `http://localhost:8000/docs`.

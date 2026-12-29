@@ -71,10 +71,16 @@ def _template(client: TestClient, headers: dict[str, str]) -> dict[str, Any]:
 
 def test_template_preview_rejects_missing_and_unknown_values(client: TestClient) -> None:
     owner = register_user(client)
-    unsupported = client.post("/api/v1/templates", headers=owner["headers"], json={
-        "name": "Template inválido", "purpose": "notificacao_produto",
-        "body": "{{ unknown_field }}", "allowed_variables": ["unknown_field"],
-    })
+    unsupported = client.post(
+        "/api/v1/templates",
+        headers=owner["headers"],
+        json={
+            "name": "Template inválido",
+            "purpose": "notificacao_produto",
+            "body": "{{ unknown_field }}",
+            "allowed_variables": ["unknown_field"],
+        },
+    )
     assert unsupported.status_code == 409
     template = _template(client, owner["headers"])
     missing = client.post(
@@ -180,10 +186,16 @@ def test_campaign_is_not_visible_from_another_workspace(client: TestClient) -> N
     channel = _channel(client, owner["headers"])
     contact = _contact(client, owner["headers"], "tenant-campaign-contact")
     template = _template(client, owner["headers"])
-    created = client.post("/api/v1/campaigns", headers=owner["headers"], json={
-        "name": "Workspace privado", "channel_id": channel["id"],
-        "template_id": template["id"], "contact_ids": [contact["id"]],
-    })
+    created = client.post(
+        "/api/v1/campaigns",
+        headers=owner["headers"],
+        json={
+            "name": "Workspace privado",
+            "channel_id": channel["id"],
+            "template_id": template["id"],
+            "contact_ids": [contact["id"]],
+        },
+    )
     assert created.status_code == 201, created.text
     hidden = client.get(f"/api/v1/campaigns/{created.json()['id']}", headers=other["headers"])
     assert hidden.status_code == 404

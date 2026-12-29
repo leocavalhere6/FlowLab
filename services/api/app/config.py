@@ -6,9 +6,16 @@ from typing import Literal
 from pydantic import Field, PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+_CONFIG_PATH = Path(__file__).resolve()
+# The source tree runs from <repo>/services/api/app/config.py locally and
+# /app/app/config.py in the container image.
+if len(_CONFIG_PATH.parents) > 3:
+    REPO_ROOT = _CONFIG_PATH.parents[3]
+else:
+    REPO_ROOT = _CONFIG_PATH.parents[1]
 DEFAULT_ENV_FILE = REPO_ROOT / ".env"
 DEV_JWT_SECRET = "dev_only_fictitious_secret_change_me"
+DEV_INTERNAL_SERVICE_TOKEN = "dev_only_internal_service_token_change_me"
 
 
 class Settings(BaseSettings):
@@ -34,6 +41,10 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     jwt_secret: SecretStr = Field(default=SecretStr(DEV_JWT_SECRET))
+    internal_service_token: SecretStr = Field(default=SecretStr(DEV_INTERNAL_SERVICE_TOKEN))
+    queue_service_url: str = "http://queue-service:8010"
+    outbox_poll_interval_seconds: float = Field(default=2.0, gt=0, le=60)
+    outbox_batch_size: int = Field(default=50, gt=0, le=500)
     jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
     login_rate_limit_max_attempts: int = Field(default=10, gt=0)
@@ -47,6 +58,13 @@ class Settings(BaseSettings):
             and self.jwt_secret.get_secret_value() == DEV_JWT_SECRET
         ):
             raise ValueError("JWT_SECRET deve ser configurado explicitamente em produção.")
+        if (
+            self.environment == "production"
+            and self.internal_service_token.get_secret_value() == DEV_INTERNAL_SERVICE_TOKEN
+        ):
+            raise ValueError(
+                "INTERNAL_SERVICE_TOKEN deve ser configurado explicitamente em produção."
+            )
         return self
 
     @property

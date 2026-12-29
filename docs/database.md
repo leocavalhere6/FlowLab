@@ -90,8 +90,16 @@ mensagem com `idempotency_key` única, versão do template, conteúdo renderizad
 ### `outbox_events`
 
 Armazena `campaign.dispatch_requested.v1`, `correlation_id`, payload com campanha, workspace e
-IDs das mensagens, status (`PENDING`, `PUBLISHED`, `CANCELLED`) e timestamps. A publicação
-assíncrona será introduzida em fase posterior.
+IDs das mensagens, status (`PENDING`, `PUBLISHED`, `CANCELLED`) e timestamps. O outbox
+publisher envia eventos pendentes ao Queue Service e só marca `PUBLISHED` após resposta `202`;
+falhas deixam o evento pendente para nova entrega.
+
+### `message_attempts`
+
+`id`, `workspace_id`, `message_id`, `attempt_number`, `status`, `error_code`, `started_at` e
+`completed_at`. `UNIQUE (message_id, attempt_number)` torna a gravação de uma tentativa
+idempotente; o worker Python e BullMQ usam o número de tentativa do job para conciliar
+redelivery e histórico.
 
 ## Ambientes
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sobe o PostgreSQL, garante o banco de testes e executa lint, typecheck e pytest da API.
+# Sobe PostgreSQL/Redis e valida API, Processing Service e Queue Service.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,7 +16,7 @@ PG_USER="${POSTGRES_USER:-flowlab}"
 PG_DB="${POSTGRES_DB:-flowlab}"
 TEST_DB="${TEST_DB_NAME:-flowlab_test}"
 
-docker compose up -d --wait postgres
+docker compose up -d --wait postgres redis
 
 if ! docker compose exec -T postgres psql -U "$PG_USER" -d "$PG_DB" -tAc \
   "SELECT 1 FROM pg_database WHERE datname = '$TEST_DB'" | grep -q 1; then
@@ -32,3 +32,9 @@ fi
 .venv/bin/ruff check app tests migrations
 .venv/bin/mypy app
 .venv/bin/pytest -q
+
+cd "$ROOT/services/queue-service"
+npm ci
+npm run typecheck
+npm run build
+npm test

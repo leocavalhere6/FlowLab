@@ -1,7 +1,7 @@
 """Modelos ORM do domínio (importados para registro no metadata do SQLAlchemy)."""
 
 from app.audit.models import AuditLog
-from app.campaigns.models import Campaign, CampaignRecipient, Message
+from app.campaigns.models import Campaign, CampaignRecipient, Message, MessageAttempt
 from app.channels.models import Channel
 from app.contacts.models import ConsentEvent, Contact
 from app.database.base import Base
@@ -19,6 +19,7 @@ __all__ = [
     "ConsentEvent",
     "Contact",
     "Message",
+    "MessageAttempt",
     "OutboxEvent",
     "Template",
     "User",
