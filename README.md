@@ -10,7 +10,7 @@ trabalho em [`AGENTS.md`](AGENTS.md).
 
 ## Status atual
 
-**Fase 2 implementada (frontend)** sobre a Fase 1 concluída (API e persistência):
+**Fase 3 implementada (templates, campanhas e outbox)** sobre as Fases 1 e 2 (API e frontend):
 
 - `compose.yaml` com apenas PostgreSQL (volume persistente e healthcheck).
 - API FastAPI modular com configuração validada, logging JSON, `X-Request-ID` e CORS restrito.
@@ -28,11 +28,18 @@ trabalho em [`AGENTS.md`](AGENTS.md).
 - Gestão de canais sandbox: criação, edição, ativação/desativação e health check simulado.
 - Gestão de contatos: criação, edição, desativação e histórico de concessão/revogação de
   consentimento.
+- Templates versionados com variáveis permitidas, preview fictício e estados de rascunho,
+  ativo e arquivado.
+- Campanhas sandbox com seleção de contatos, contagem de elegibilidade, revalidação de
+  consentimento ao despachar, cancelamento e mensagens idempotentes.
+- Outbox transacional `campaign.dispatch_requested.v1`; a publicação em fila e o envio sandbox
+  serão implementados em fases posteriores.
+- Migrations Alembic reproduzíveis até a versão 5 e páginas web de templates e campanhas.
 - Estados de carregamento, erro e vazio nas áreas principais; autorização de escrita refletida
   pela interface e validada novamente pela API.
 
-Fases seguintes (templates/campanhas/outbox, BullMQ/Redis, processor Python, adapter Go,
-PgBouncer) serão implementadas incrementalmente. Ainda não há teste end-to-end automatizado de
+Fases seguintes (publisher, BullMQ/Redis, processor Python, adapter Go, PgBouncer) serão
+implementadas incrementalmente. Ainda não há teste end-to-end automatizado de
 navegador; os fluxos foram exercitados pelo proxy web/API com dados fictícios.
 
 ## Pré-requisitos

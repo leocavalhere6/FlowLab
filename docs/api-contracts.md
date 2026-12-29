@@ -95,6 +95,40 @@ Consentimento é append-only e auditado: `has_valid_consent(db, workspace_id, co
 channel_type, purpose)` retorna `true` somente quando o último evento para a tupla é `GRANTED`
 e o contato está ativo. Revogação posterior bloqueia imediatamente novas elegibilidades.
 
+## Templates
+
+As operações de escrita aceitam `OWNER`, `ADMIN` e `OPERATOR`; ativar/arquivar exige
+`OWNER` ou `ADMIN`. Todos os recursos são isolados por `X-Workspace-ID`.
+
+| Método e rota | Descrição |
+| --- | --- |
+| `GET /api/v1/templates` | Lista templates do workspace |
+| `POST /api/v1/templates` | Cria rascunho: `name`, `purpose`, `body`, `allowed_variables` |
+| `GET /api/v1/templates/{template_id}` | Consulta template |
+| `PATCH /api/v1/templates/{template_id}` | Edita rascunho/conteúdo ou muda estado para `ACTIVE`/`ARCHIVED`; edição de conteúdo incrementa versão |
+| `POST /api/v1/templates/{template_id}/preview` | Recebe `values` e retorna texto renderizado; exige exatamente valores para as variáveis usadas |
+
+Variáveis aceitas: `first_name` e `reference_code`. O preview usa valores fornecidos pelo
+cliente, e o despacho usa nome e referência fictícios do contato.
+
+## Campanhas e despacho
+
+Escrita exige papel `OWNER`, `ADMIN` ou `OPERATOR`; qualquer membro pode ler.
+
+| Método e rota | Descrição |
+| --- | --- |
+| `GET /api/v1/campaigns` | Lista campanhas e contagens do workspace |
+| `POST /api/v1/campaigns` | Cria rascunho com `name`, `channel_id`, `template_id`, `contact_ids`; valida pertença ao workspace, template ativo e limite configurado |
+| `GET /api/v1/campaigns/{campaign_id}` | Consulta campanha e elegibilidade por destinatário |
+| `PATCH /api/v1/campaigns/{campaign_id}` | Altera o nome enquanto estiver em rascunho |
+| `POST /api/v1/campaigns/{campaign_id}/dispatch` | Revalida canal conectado e consentimento; grava mensagens e evento `campaign.dispatch_requested.v1` na mesma transação |
+| `POST /api/v1/campaigns/{campaign_id}/cancel` | Cancela rascunho ou despacho ainda pendente na outbox |
+
+O despacho cria mensagens `PENDING` e um evento de outbox `PENDING`; esta fase ainda não
+publica jobs nem chama provedor. Repetir despacho de campanha `QUEUED` retorna o recurso sem
+duplicar mensagens/evento. O limite é `MAX_CAMPAIGN_RECIPIENTS` (padrão 100, máximo 1000).
+Sem destinatário consentido, retorna `409` e conserva a reavaliação de elegibilidade.
+
 ## Contratos internos
 
 Endpoints entre serviços (outbox publisher → queue service, bridge → processor → adapter)

@@ -72,8 +72,26 @@ Representa apenas instâncias simuladas — não há QR Code, pareamento ou sess
 e da flag `contacts.is_active`. A função `has_valid_consent` em `app/contacts/service.py`
 é o ponto único de verificação reutilizado pelo despacho (Fase 3) e pelo processor (Fase 5).
 
-Demais entidades (templates, campanhas, destinatários, mensagens, tentativas, outbox e
-contratos de eventos) serão criadas nas fases seguintes conforme a especificação.
+### `templates`
+
+`id`, `workspace_id` (FK CASCADE), `created_by`, `name`, `purpose`, `body`,
+`allowed_variables` (`JSONB`), `status` (`DRAFT`, `ACTIVE`, `ARCHIVED`), `version`,
+`created_at`, `updated_at`. Templates arquivados não podem ser reativados; mensagens guardam
+a versão e conteúdo renderizado usados no despacho.
+
+### `campaigns`, `campaign_recipients` e `messages`
+
+Campanhas vinculam workspace, canal sandbox e template; estado começa em `DRAFT`. Cada
+destinatário selecionado tem estado `ELIGIBLE`, `EXCLUDED_NO_CONSENT` ou `EXCLUDED_INACTIVE`.
+Na solicitação de despacho, consentimento é verificado novamente. Cada elegível recebe uma
+mensagem com `idempotency_key` única, versão do template, conteúdo renderizado e estado
+`PENDING`. A unicidade de `recipient_id` evita mensagens duplicadas por reenvio.
+
+### `outbox_events`
+
+Armazena `campaign.dispatch_requested.v1`, `correlation_id`, payload com campanha, workspace e
+IDs das mensagens, status (`PENDING`, `PUBLISHED`, `CANCELLED`) e timestamps. A publicação
+assíncrona será introduzida em fase posterior.
 
 ## Ambientes
 
