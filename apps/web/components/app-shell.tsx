@@ -10,6 +10,8 @@ const navigation = [
   { href: "/dashboard", label: "Visão geral", index: "01" },
   { href: "/channels", label: "Canais sandbox", index: "02" },
   { href: "/contacts", label: "Contatos e consentimento", index: "03" },
+  { href: "/templates", label: "Templates", index: "04" },
+  { href: "/campaigns", label: "Campanhas", index: "05" },
 ];
 
 export function AppShell({

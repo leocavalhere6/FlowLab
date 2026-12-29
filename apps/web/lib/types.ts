@@ -1,6 +1,8 @@
 export type Role = "OWNER" | "ADMIN" | "OPERATOR" | "VIEWER";
 export type ChannelStatus = "CONNECTED" | "DISCONNECTED" | "DEGRADED" | "ERROR";
 export type ConsentAction = "GRANTED" | "REVOKED";
+export type TemplateStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
+export type CampaignStatus = "DRAFT" | "SCHEDULED" | "QUEUED" | "PROCESSING" | "COMPLETED" | "PARTIALLY_COMPLETED" | "FAILED" | "CANCELLED";
 
 export interface User {
   id: string;
@@ -61,6 +63,42 @@ export interface Contact {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface Template {
+  id: string;
+  workspace_id: string;
+  name: string;
+  purpose: string;
+  body: string;
+  allowed_variables: string[];
+  status: TemplateStatus;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CampaignRecipient {
+  contact_id: string;
+  contact_name: string;
+  eligibility_status: "ELIGIBLE" | "EXCLUDED_NO_CONSENT" | "EXCLUDED_INACTIVE";
+  message_status: string | null;
+}
+
+export interface Campaign {
+  id: string;
+  workspace_id: string;
+  name: string;
+  channel_id: string;
+  template_id: string;
+  status: CampaignStatus;
+  selected_count: number;
+  eligible_count: number;
+  excluded_count: number;
+  created_at: string;
+  dispatched_at: string | null;
+  cancelled_at: string | null;
+  recipients?: CampaignRecipient[];
 }
 
 export interface ConsentEvent {

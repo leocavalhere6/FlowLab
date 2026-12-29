@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth.router import router as auth_router
+from app.campaigns.router import router as campaigns_router
 from app.channels.router import router as channels_router
 from app.config import settings
 from app.contacts.router import router as contacts_router
@@ -14,6 +15,7 @@ from app.dashboard.router import router as dashboard_router
 from app.routers import health
 from app.shared.logging import configure_logging
 from app.shared.middleware import register_middlewares
+from app.templates.router import router as templates_router
 from app.workspaces.router import router as workspaces_router
 
 
@@ -37,6 +39,8 @@ def create_app() -> FastAPI:
     application.include_router(health.router)
     application.include_router(auth_router)
     application.include_router(channels_router)
+    application.include_router(templates_router)
+    application.include_router(campaigns_router)
     application.include_router(contacts_router)
     application.include_router(dashboard_router)
     application.include_router(workspaces_router)

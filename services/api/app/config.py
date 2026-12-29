@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=30, gt=0)
     login_rate_limit_max_attempts: int = Field(default=10, gt=0)
     login_rate_limit_window_seconds: int = Field(default=60, gt=0)
+    max_campaign_recipients: int = Field(default=100, gt=0, le=1000)
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
