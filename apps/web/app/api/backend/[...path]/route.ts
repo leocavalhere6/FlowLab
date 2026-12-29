@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { ApiError, apiBaseUrl, backendRequest } from "@/lib/api";
+import { ApiError, backendRequest } from "@/lib/api";
 import { readSession } from "@/lib/session";
 
 type Context = { params: Promise<{ path: string[] }> };

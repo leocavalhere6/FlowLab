@@ -35,7 +35,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
         ? (body as { detail: string }).detail
         : `Erro da API (${response.status}).`;
     if (response.status === 401 && typeof window !== "undefined") {
-      window.location.assign("/login");
+      window.location.assign(new URL("/login", window.location.origin));
     }
     throw new ApiError(response.status, detail);
   }
