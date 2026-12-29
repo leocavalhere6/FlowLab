@@ -90,7 +90,14 @@ def publish_pending_once(
         except (httpx.HTTPError, OSError, TimeoutError) as exc:
             logger.warning(
                 "outbox_publish_failed",
-                extra={"event_id": event_id, "error_type": type(exc).__name__},
+                extra={
+                    "service": "outbox-publisher",
+                    "event_id": str(event_id),
+                    "correlation_id": envelope["correlation_id"],
+                    "workspace_id": envelope["workspace_id"],
+                    "campaign_id": envelope["aggregate_id"],
+                    "error_type": type(exc).__name__,
+                },
             )
             continue
         if _mark_published(session_factory, event_id):

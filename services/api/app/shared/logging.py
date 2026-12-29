@@ -25,6 +25,22 @@ class JsonFormatter(logging.Formatter):
         }
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
+        for field in (
+            "service",
+            "workspace_id",
+            "campaign_id",
+            "message_id",
+            "correlation_id",
+            "job_id",
+            "event_id",
+            "attempt_number",
+            "status",
+            "error_code",
+            "error_type",
+        ):
+            value = getattr(record, field, None)
+            if value is not None:
+                payload[field] = value
         return json.dumps(payload, ensure_ascii=False)
 
 
