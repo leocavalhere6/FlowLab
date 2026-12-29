@@ -62,6 +62,32 @@ export default async function DashboardPage() {
         </div>
       </section>
 
+      <section className="panel status-panel" aria-label="Fila de processamento">
+        <div className="panel-heading">
+          <div><div className="eyebrow">PROCESSAMENTO ASSÍNCRONO</div><h2>Jobs por estado</h2></div>
+          <span className={`panel-caption${summary.worker_available ? " worker-ready" : " worker-down"}`}>
+            {summary.worker_available ? "Worker disponível" : "Worker indisponível"}
+          </span>
+        </div>
+        <div className="job-summary-grid">
+          <div><span>Aguardando</span><strong>{summary.jobs.waiting}</strong></div>
+          <div><span>Ativos</span><strong>{summary.jobs.active}</strong></div>
+          <div><span>Concluídos</span><strong>{summary.jobs.completed}</strong></div>
+          <div><span>Falhos</span><strong>{summary.jobs.failed}</strong></div>
+        </div>
+        {summary.recent_failures.length ? (
+          <div className="recent-failures">
+            <h3>Falhas recentes</h3>
+            {summary.recent_failures.map((failure) => (
+              <div key={`${failure.message_id}-${failure.attempt_number}`}>
+                <code>{failure.error_code ?? "PROCESSING_FAILURE"}</code>
+                <span>Tentativa {failure.attempt_number}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </section>
+
       <div className="dashboard-lower-grid">
         <section className="panel intro-panel">
           <div className="intro-kicker">SEU AMBIENTE, SOB CONTROLE</div>

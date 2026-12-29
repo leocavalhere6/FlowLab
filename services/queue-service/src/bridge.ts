@@ -62,3 +62,24 @@ export async function processMessageJob(
   }
   return body;
 }
+
+export async function markMessageRetryExhausted(
+  payload: MessageJob,
+  attemptNumber: number,
+  errorCode: string,
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  const response = await fetcher(`${config.processorUrl}/internal/v1/messages/retry-exhausted`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.internalServiceToken}`,
+      "Content-Type": "application/json",
+      "X-Correlation-ID": payload.correlation_id,
+    },
+    body: JSON.stringify({ ...payload, attempt_number: Math.max(1, attemptNumber), error_code: errorCode }),
+    signal: AbortSignal.timeout(config.processorTimeoutMs),
+  });
+  if (!response.ok) {
+    throw new Error(`Processing Service retry finalization returned HTTP ${response.status}.`);
+  }
+}

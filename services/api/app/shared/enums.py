@@ -8,6 +8,7 @@ class Role(StrEnum):
     ADMIN = "ADMIN"
     OPERATOR = "OPERATOR"
     VIEWER = "VIEWER"
+    GUEST = "GUEST"
 
 
 class ChannelProvider(StrEnum):

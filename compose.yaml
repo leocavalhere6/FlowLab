@@ -17,6 +17,27 @@ services:
       retries: 10
     restart: unless-stopped
 
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.1-p0
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@postgres:5432/${POSTGRES_DB:-flowlab}
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 100
+      DEFAULT_POOL_SIZE: 20
+      MAX_PREPARED_STATEMENTS: 100
+    ports:
+      - "127.0.0.1:${PGBOUNCER_PORT:-6432}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "${POSTGRES_USER:-flowlab}", "-d", "${POSTGRES_DB:-flowlab}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
@@ -48,11 +69,14 @@ services:
       context: .
       dockerfile: services/api/Dockerfile
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@postgres:5432/${POSTGRES_DB:-flowlab}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@pgbouncer:5432/${POSTGRES_DB:-flowlab}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev_only_internal_service_token_change_me}
       JWT_SECRET: ${JWT_SECRET:-dev_only_fictitious_secret_change_me}
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:3000"]}'
+      GUEST_MODE_ENABLED: ${GUEST_MODE_ENABLED:-true}
+      GUEST_EMAIL: ${GUEST_EMAIL:-guest@flowlab.example.com}
+      GUEST_PASSWORD: ${GUEST_PASSWORD:-dev_only_guest_access_change_me}
     ports:
       - "${API_PORT:-8000}:8000"
     healthcheck:
@@ -63,6 +87,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      pgbouncer:
+        condition: service_healthy
     restart: unless-stopped
 
   processor:
@@ -71,9 +97,10 @@ services:
       dockerfile: services/api/Dockerfile
     command: ["uvicorn", "app.processor.main:app", "--host", "0.0.0.0", "--port", "8011"]
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@postgres:5432/${POSTGRES_DB:-flowlab}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@pgbouncer:5432/${POSTGRES_DB:-flowlab}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev_only_internal_service_token_change_me}
+      PROVIDER_ADAPTER_URL: http://provider-adapter:8012
     ports:
       - "127.0.0.1:${PROCESSOR_PORT:-8011}:8011"
     healthcheck:
@@ -84,6 +111,10 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      pgbouncer:
+        condition: service_healthy
+      provider-adapter:
+        condition: service_healthy
     restart: unless-stopped
 
   queue-service:
@@ -112,13 +143,49 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  provider-adapter:
+    build:
+      context: .
+      dockerfile: services/provider-adapter/Dockerfile
+    environment:
+      PROVIDER_PORT: 8012
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev_only_internal_service_token_change_me}
+      APP_ENV: ${ENVIRONMENT:-development}
+      SANDBOX_SCENARIO: ${SANDBOX_SCENARIO:-success}
+    ports:
+      - "127.0.0.1:${PROVIDER_PORT:-8012}:8012"
+    healthcheck:
+      test: ["CMD", "/provider-adapter", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  demo-seed:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: ["python", "-m", "app.demo_seed"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@pgbouncer:5432/${POSTGRES_DB:-flowlab}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      GUEST_MODE_ENABLED: ${GUEST_MODE_ENABLED:-true}
+      GUEST_EMAIL: ${GUEST_EMAIL:-guest@flowlab.example.com}
+      GUEST_PASSWORD: ${GUEST_PASSWORD:-dev_only_guest_access_change_me}
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   outbox-publisher:
     build:
       context: .
       dockerfile: services/api/Dockerfile
     command: ["python", "-m", "app.outbox_publisher"]
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@postgres:5432/${POSTGRES_DB:-flowlab}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-flowlab}:${POSTGRES_PASSWORD:-flowlab_dev_only}@pgbouncer:5432/${POSTGRES_DB:-flowlab}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev_only_internal_service_token_change_me}
       QUEUE_SERVICE_URL: http://queue-service:8010
@@ -129,6 +196,30 @@ services:
         condition: service_completed_successfully
       queue-service:
         condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_BASE_URL: http://api:8000
+      APP_ENV: ${ENVIRONMENT:-development}
+      GUEST_MODE_ENABLED: ${GUEST_MODE_ENABLED:-true}
+      GUEST_EMAIL: ${GUEST_EMAIL:-guest@flowlab.example.com}
+      GUEST_PASSWORD: ${GUEST_PASSWORD:-dev_only_guest_access_change_me}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      api:
+        condition: service_healthy
+      demo-seed:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:

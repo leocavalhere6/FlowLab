@@ -2,7 +2,7 @@
 
 Projeto educacional de portfólio para estudar uma plataforma SaaS com API FastAPI, PostgreSQL,
 filas BullMQ, processamento assíncrono em Python e adapter Go com provedor **sandbox**.
-Não é afiliado ao ChipFlow e não utiliza integrações não oficiais com WhatsApp.
+Não é afiliado e não utiliza integrações não oficiais com WhatsApp.
 Todos os dados de desenvolvimento são fictícios.
 
 A especificação completa está em [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md) e as regras de

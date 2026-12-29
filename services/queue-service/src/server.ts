@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import type { Queue } from "bullmq";
+import type { Queue, Worker } from "bullmq";
 import type { Redis } from "ioredis";
 
 import { config } from "./config.js";
@@ -37,7 +37,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
 }
 
-export function createHttpServer(queue: Queue<MessageJob>, redis: Redis) {
+export function createHttpServer(queue: Queue<MessageJob>, redis: Redis, worker: Worker<MessageJob>) {
   return createServer(async (request, response) => {
     const path = new URL(request.url ?? "/", "http://queue-service").pathname;
     if (request.method === "GET" && path === "/health/live") {
@@ -48,7 +48,11 @@ export function createHttpServer(queue: Queue<MessageJob>, redis: Redis) {
     if (request.method === "GET" && path === "/health/ready") {
       try {
         await redis.ping();
-        sendJson(response, 200, { status: "ready", redis: "ok" });
+        if (!worker.isRunning()) {
+          sendJson(response, 503, { status: "unavailable", redis: "ok", worker: "stopped" });
+          return;
+        }
+        sendJson(response, 200, { status: "ready", redis: "ok", worker: "running" });
       } catch {
         sendJson(response, 503, { status: "unavailable", redis: "error" });
       }

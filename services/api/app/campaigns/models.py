@@ -127,8 +127,8 @@ class MessageAttempt(Base):
         UniqueConstraint("message_id", "attempt_number", name="uq_message_attempts_message_number"),
         CheckConstraint("attempt_number > 0", name="ck_message_attempts_number_positive"),
         CheckConstraint(
-            "status IN ('PROCESSING', 'SKIPPED_NO_CONSENT', 'SKIPPED_CHANNEL_UNAVAILABLE', "
-            "'CANCELLED', 'RETRYABLE_FAILURE', 'PERMANENT_FAILURE')",
+            "status IN ('PROCESSING', 'ACCEPTED', 'SKIPPED_NO_CONSENT', "
+            "'SKIPPED_CHANNEL_UNAVAILABLE', 'CANCELLED', 'RETRYABLE_FAILURE', 'PERMANENT_FAILURE')",
             name="ck_message_attempts_status",
         ),
     )
@@ -143,6 +143,7 @@ class MessageAttempt(Base):
     attempt_number: Mapped[int] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(String(40), nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    provider_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

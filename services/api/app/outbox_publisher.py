@@ -9,8 +9,8 @@ import httpx
 from app.config import settings
 from app.database.session import SessionLocal
 from app.events.publisher import enqueue_event, publish_pending_once
+from app.shared.logging import configure_logging
 
-logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("flowlab.outbox_publisher")
 stop_event = threading.Event()
 
@@ -20,6 +20,7 @@ def _stop(_signum: int, _frame: object) -> None:
 
 
 def main() -> None:
+    configure_logging()
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
     with httpx.Client(timeout=httpx.Timeout(10.0, connect=2.0)) as client:
@@ -31,9 +32,12 @@ def main() -> None:
                     batch_size=settings.outbox_batch_size,
                 )
                 if count:
-                    logger.info("outbox_batch_published count=%s", count)
+                    logger.info(
+                        "outbox_batch_published",
+                        extra={"service": "outbox-publisher", "published_count": count},
+                    )
             except Exception:
-                logger.exception("outbox_poll_failed")
+                logger.exception("outbox_poll_failed", extra={"service": "outbox-publisher"})
             stop_event.wait(settings.outbox_poll_interval_seconds)
 
 

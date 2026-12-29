@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/components/login-form";
+import { isGuestModeEnabled } from "@/lib/guest";
 import { readSession } from "@/lib/session";
 
 export default async function LoginPage() {
@@ -25,7 +26,7 @@ export default async function LoginPage() {
           <div className="eyebrow">BEM-VINDO DE VOLTA</div>
           <h2>Entrar na sua conta</h2>
           <p className="muted">Use suas credenciais de desenvolvimento para continuar.</p>
-          <LoginForm />
+          <LoginForm guestEnabled={isGuestModeEnabled()} />
           <div className="auth-switch">Ainda não tem conta? <Link href="/register">Criar conta</Link></div>
           <div className="sandbox-callout"><span>i</span><p>Este ambiente usa apenas dados fictícios e não envia mensagens reais.</p></div>
         </div>

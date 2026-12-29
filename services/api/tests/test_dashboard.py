@@ -1,7 +1,12 @@
 """Testes do resumo do dashboard e isolamento dos indicadores."""
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.campaigns.models import Message, MessageAttempt
+from app.dashboard import service as dashboard_service
 from tests.helpers import register_user
 
 
@@ -39,7 +44,8 @@ def _consent(client: TestClient, headers: dict[str, str], contact_id: str, purpo
     assert response.status_code == 201, response.text
 
 
-def test_empty_dashboard_summary(client: TestClient) -> None:
+def test_empty_dashboard_summary(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dashboard_service, "_worker_available", lambda: False)
     owner = register_user(client, workspace_name="Workspace Vazio")
     response = client.get("/api/v1/dashboard/summary", headers=owner["headers"])
     assert response.status_code == 200
@@ -53,10 +59,16 @@ def test_empty_dashboard_summary(client: TestClient) -> None:
         "contacts_total": 0,
         "contacts_active": 0,
         "consents_valid": 0,
+        "jobs": {"waiting": 0, "active": 0, "completed": 0, "failed": 0},
+        "worker_available": False,
+        "recent_failures": [],
     }
 
 
-def test_summary_aggregates_channels_contacts_and_valid_consents(client: TestClient) -> None:
+def test_summary_aggregates_channels_contacts_and_valid_consents(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(dashboard_service, "_worker_available", lambda: True)
     owner = register_user(client)
     h = owner["headers"]
 
@@ -97,9 +109,13 @@ def test_summary_aggregates_channels_contacts_and_valid_consents(client: TestCli
     assert summary["contacts_total"] == 3
     assert summary["contacts_active"] == 2
     assert summary["consents_valid"] == 1
+    assert summary["worker_available"] is True
 
 
-def test_summary_is_isolated_by_workspace(client: TestClient) -> None:
+def test_summary_is_isolated_by_workspace(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(dashboard_service, "_worker_available", lambda: False)
     owner_a = register_user(client, workspace_name="A")
     owner_b = register_user(client, workspace_name="B")
 
@@ -111,3 +127,69 @@ def test_summary_is_isolated_by_workspace(client: TestClient) -> None:
     assert summary_b["channels_total"] == 0
     assert summary_b["contacts_total"] == 0
     assert summary_b["consents_valid"] == 0
+    assert summary_b["jobs"] == {"waiting": 0, "active": 0, "completed": 0, "failed": 0}
+
+
+def test_summary_reports_workspace_scoped_queue_and_failure_metrics(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dashboard_service, "_worker_available", lambda: True)
+    owner = register_user(client)
+    headers = owner["headers"]
+    channel_id = _create_channel(client, headers, "Channel metrics", "sandbox-metrics")
+    contact_id = _create_contact(client, headers, "contact-metrics")
+    _consent(client, headers, contact_id, "metrics-purpose")
+    template = client.post(
+        "/api/v1/templates",
+        headers=headers,
+        json={
+            "name": "Metrics template",
+            "purpose": "metrics-purpose",
+            "body": "Hello {{ first_name }}",
+            "allowed_variables": ["first_name"],
+        },
+    ).json()
+    assert (
+        client.patch(
+            f"/api/v1/templates/{template['id']}", headers=headers, json={"status": "ACTIVE"}
+        ).status_code
+        == 200
+    )
+    campaign = client.post(
+        "/api/v1/campaigns",
+        headers=headers,
+        json={
+            "name": "Metrics campaign",
+            "channel_id": channel_id,
+            "template_id": template["id"],
+            "contact_ids": [contact_id],
+        },
+    ).json()
+    assert (
+        client.post(f"/api/v1/campaigns/{campaign['id']}/dispatch", headers=headers).status_code
+        == 200
+    )
+
+    message = db_session.execute(select(Message)).scalar_one()
+    message.status = "QUEUED"
+    db_session.add(
+        MessageAttempt(
+            workspace_id=message.workspace_id,
+            message_id=message.id,
+            attempt_number=1,
+            status="RETRYABLE_FAILURE",
+            error_code="SANDBOX_TRANSIENT_FAILURE",
+        )
+    )
+    db_session.commit()
+
+    waiting = client.get("/api/v1/dashboard/summary", headers=headers).json()
+    assert waiting["jobs"] == {"waiting": 1, "active": 0, "completed": 0, "failed": 0}
+    assert waiting["recent_failures"][0]["error_code"] == "SANDBOX_TRANSIENT_FAILURE"
+
+    message.status = "FAILED"
+    db_session.commit()
+    failed = client.get("/api/v1/dashboard/summary", headers=headers).json()
+    assert failed["jobs"]["failed"] == 1

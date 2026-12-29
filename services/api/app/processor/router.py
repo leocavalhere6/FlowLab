@@ -9,8 +9,12 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database.session import get_db
-from app.processor.schemas import ProcessMessageRequest, ProcessMessageResponse
-from app.processor.service import process_message
+from app.processor.schemas import (
+    ProcessMessageRequest,
+    ProcessMessageResponse,
+    RetryExhaustedRequest,
+)
+from app.processor.service import finalize_retry_exhausted, process_message
 
 router = APIRouter(prefix="/internal/v1", tags=["internal-processing"])
 DbSession = Annotated[Session, Depends(get_db)]
@@ -48,3 +52,14 @@ def process_message_endpoint(
     payload: ProcessMessageRequest, db: DbSession
 ) -> ProcessMessageResponse:
     return process_message(db, payload)
+
+
+@router.post(
+    "/messages/retry-exhausted",
+    response_model=ProcessMessageResponse,
+    dependencies=[Depends(require_service_token)],
+)
+def retry_exhausted_endpoint(
+    payload: RetryExhaustedRequest, db: DbSession
+) -> ProcessMessageResponse:
+    return finalize_retry_exhausted(db, payload)

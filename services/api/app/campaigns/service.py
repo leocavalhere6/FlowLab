@@ -33,7 +33,7 @@ from app.shared.enums import (
 from app.shared.errors import conflict, forbidden, not_found
 from app.templates.service import VARIABLE_PATTERN
 
-WRITE_ROLES = (Role.OWNER, Role.ADMIN, Role.OPERATOR)
+WRITE_ROLES = (Role.OWNER, Role.ADMIN, Role.OPERATOR, Role.GUEST)
 
 
 def _require_campaign(db: Session, workspace_id: uuid.UUID, campaign_id: uuid.UUID) -> Campaign:

@@ -13,6 +13,7 @@ from app.auth import service as auth_service
 from app.auth.security import verify_password
 from app.config import settings
 from app.models.user import User
+from app.shared.enums import Role
 from app.workspaces.models import WorkspaceMember
 from tests.helpers import DEFAULT_PASSWORD, register_user
 
@@ -236,3 +237,39 @@ def test_login_audit_log_recorded(client: TestClient, db_session: Session) -> No
     )
     assert len(logs) == 1
     assert logs[0].metadata_json == {"method": "password"}
+
+
+def test_demo_guest_can_edit_contacts_but_cannot_manage_channels_or_members(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    guest = register_user(client, display_name="Demo guest", workspace_name="FlowLab Demo")
+    membership = db_session.execute(
+        select(WorkspaceMember).where(WorkspaceMember.user_id == guest["user"]["id"])
+    ).scalar_one()
+    membership.role = Role.GUEST
+    db_session.commit()
+
+    created_contact = client.post(
+        "/api/v1/contacts",
+        headers=guest["headers"],
+        json={
+            "display_name": "Fictional guest contact",
+            "contact_reference": "guest-editable-reference",
+        },
+    )
+    assert created_contact.status_code == 201, created_contact.text
+
+    denied_channel = client.post(
+        "/api/v1/channels",
+        headers=guest["headers"],
+        json={"name": "Guest channel", "external_reference": "guest-channel"},
+    )
+    assert denied_channel.status_code == 403
+
+    denied_invitation = client.post(
+        "/api/v1/workspaces/current/invitations",
+        headers=guest["headers"],
+        json={"email": "another@example.test", "role": "VIEWER"},
+    )
+    assert denied_invitation.status_code == 403

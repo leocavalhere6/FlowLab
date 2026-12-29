@@ -1,6 +1,7 @@
 """DTOs do dashboard."""
 
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel
 
@@ -14,8 +15,22 @@ class ChannelStatusCounts(BaseModel):
     ERROR: int = 0
 
 
+class JobCounts(BaseModel):
+    waiting: int = 0
+    active: int = 0
+    completed: int = 0
+    failed: int = 0
+
+
+class RecentFailure(BaseModel):
+    message_id: uuid.UUID
+    attempt_number: int
+    error_code: str | None
+    occurred_at: datetime
+
+
 class DashboardSummaryResponse(BaseModel):
-    """Resumo agregado no servidor; todos os indicadores são de simulação."""
+    """Workspace-scoped status and operational summary for simulation data."""
 
     simulation: bool = True
     workspace_id: uuid.UUID
@@ -26,3 +41,6 @@ class DashboardSummaryResponse(BaseModel):
     contacts_total: int
     contacts_active: int
     consents_valid: int
+    jobs: JobCounts
+    worker_available: bool
+    recent_failures: list[RecentFailure]

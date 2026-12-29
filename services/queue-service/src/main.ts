@@ -7,7 +7,7 @@ import { createMessageQueue, createMessageWorker } from "./queue.js";
 const redis = new Redis(config.redisUrl, { maxRetriesPerRequest: null });
 const queue = createMessageQueue(redis.duplicate({ maxRetriesPerRequest: null }));
 const worker = createMessageWorker(redis.duplicate({ maxRetriesPerRequest: null }));
-const server = createHttpServer(queue, redis);
+const server = createHttpServer(queue, redis, worker);
 
 server.listen(config.port, "0.0.0.0", () => {
   console.info(JSON.stringify({ event: "queue_service_started", port: config.port, queue: config.queueName }));

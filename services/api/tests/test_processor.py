@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 from app.campaigns.models import Campaign, Message, MessageAttempt
 from app.config import settings
 from app.database.session import get_db
+from app.processor import provider_client
 from app.processor.main import app as processor_app
+from app.processor.schemas import ProviderSendResponse
 from tests.helpers import register_user
 
 
@@ -138,9 +140,22 @@ def test_processor_marks_valid_message_processing_and_rechecks_campaign_state(
     client: TestClient,
     processor_client: TestClient,
     db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     owner = register_user(client)
     campaign, details = _dispatch_campaign(client, db_session, owner["headers"])
+    calls: list[int] = []
+
+    def accepted(**values: Any) -> ProviderSendResponse:
+        calls.append(values["attempt_number"])
+        return ProviderSendResponse(
+            message_id=values["message_id"],
+            status="ACCEPTED",
+            provider_reference=f"sandbox-{values['message_id']}",
+            attempt_number=values["attempt_number"],
+        )
+
+    monkeypatch.setattr(provider_client, "send_message", accepted)
     headers = {"Authorization": f"Bearer {settings.internal_service_token.get_secret_value()}"}
     response = processor_client.post(
         "/internal/v1/messages/process",
@@ -148,8 +163,9 @@ def test_processor_marks_valid_message_processing_and_rechecks_campaign_state(
         json=_processor_request(campaign, details["message_id"]),
     )
     assert response.status_code == 200, response.text
-    assert response.json()["status"] == "PROCESSING"
-    assert response.json()["provider_stage"] == "PENDING_PHASE_6"
+    assert response.json()["status"] == "ACCEPTED"
+    assert response.json()["provider_stage"] == "SANDBOX_PROVIDER"
+    assert response.json()["provider_reference"] == f"sandbox-{details['message_id']}"
     duplicate = processor_client.post(
         "/internal/v1/messages/process",
         headers=headers,
@@ -157,8 +173,120 @@ def test_processor_marks_valid_message_processing_and_rechecks_campaign_state(
     )
     assert duplicate.status_code == 200
     assert duplicate.json()["idempotent_replay"] is True
+    assert duplicate.json()["status"] == "ACCEPTED"
+    assert calls == [1]
     assert len(db_session.execute(select(MessageAttempt)).scalars().all()) == 1
+    db_session.expire_all()
     saved_campaign = db_session.execute(
         select(Campaign).where(Campaign.id == campaign["id"])
     ).scalar_one()
-    assert saved_campaign.status == "PROCESSING"
+    assert saved_campaign.status == "COMPLETED"
+
+
+def test_processor_retries_transient_provider_error_idempotently(
+    client: TestClient,
+    processor_client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner = register_user(client)
+    campaign, details = _dispatch_campaign(client, db_session, owner["headers"])
+    calls: list[int] = []
+
+    def transient_once(**values: Any) -> ProviderSendResponse:
+        calls.append(values["attempt_number"])
+        if values["attempt_number"] == 1:
+            raise provider_client.RetryableProviderError("SANDBOX_TRANSIENT_FAILURE")
+        return ProviderSendResponse(
+            message_id=values["message_id"],
+            status="ACCEPTED",
+            provider_reference="sandbox-after-retry",
+            attempt_number=values["attempt_number"],
+        )
+
+    monkeypatch.setattr(provider_client, "send_message", transient_once)
+    headers = {"Authorization": f"Bearer {settings.internal_service_token.get_secret_value()}"}
+    first_payload = _processor_request(campaign, details["message_id"], attempt_number=1)
+    first = processor_client.post(
+        "/internal/v1/messages/process", headers=headers, json=first_payload
+    )
+    assert first.status_code == 503
+    duplicate = processor_client.post(
+        "/internal/v1/messages/process", headers=headers, json=first_payload
+    )
+    assert duplicate.status_code == 503
+    assert calls == [1]
+
+    retry = processor_client.post(
+        "/internal/v1/messages/process",
+        headers=headers,
+        json=_processor_request(campaign, details["message_id"], attempt_number=2),
+    )
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["status"] == "ACCEPTED"
+    assert calls == [1, 2]
+    attempts = (
+        db_session.execute(select(MessageAttempt).order_by(MessageAttempt.attempt_number))
+        .scalars()
+        .all()
+    )
+    assert [attempt.status for attempt in attempts] == ["RETRYABLE_FAILURE", "ACCEPTED"]
+
+
+def test_processor_persists_permanent_provider_failure_without_retry(
+    client: TestClient,
+    processor_client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner = register_user(client)
+    campaign, details = _dispatch_campaign(client, db_session, owner["headers"])
+
+    def permanent(**_values: Any) -> ProviderSendResponse:
+        raise provider_client.PermanentProviderError("SANDBOX_PERMANENT_FAILURE")
+
+    monkeypatch.setattr(provider_client, "send_message", permanent)
+    headers = {"Authorization": f"Bearer {settings.internal_service_token.get_secret_value()}"}
+    response = processor_client.post(
+        "/internal/v1/messages/process",
+        headers=headers,
+        json=_processor_request(campaign, details["message_id"]),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "FAILED"
+    assert response.json()["error_code"] == "SANDBOX_PERMANENT_FAILURE"
+    attempt = db_session.execute(select(MessageAttempt)).scalar_one()
+    assert attempt.status == "PERMANENT_FAILURE"
+    assert attempt.error_code == "SANDBOX_PERMANENT_FAILURE"
+
+
+def test_processor_finalizes_exhausted_transient_attempt(
+    client: TestClient,
+    processor_client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner = register_user(client)
+    campaign, details = _dispatch_campaign(client, db_session, owner["headers"])
+
+    def transient(**_values: Any) -> ProviderSendResponse:
+        raise provider_client.RetryableProviderError("SANDBOX_TRANSIENT_FAILURE")
+
+    monkeypatch.setattr(provider_client, "send_message", transient)
+    headers = {"Authorization": f"Bearer {settings.internal_service_token.get_secret_value()}"}
+    payload = _processor_request(campaign, details["message_id"], attempt_number=1)
+    assert (
+        processor_client.post(
+            "/internal/v1/messages/process", headers=headers, json=payload
+        ).status_code
+        == 503
+    )
+    finalization = {**payload, "error_code": "QUEUE_RETRIES_EXHAUSTED"}
+    response = processor_client.post(
+        "/internal/v1/messages/retry-exhausted", headers=headers, json=finalization
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "FAILED"
+    attempt = db_session.execute(select(MessageAttempt)).scalar_one()
+    assert attempt.status == "PERMANENT_FAILURE"
+    assert attempt.error_code == "QUEUE_RETRIES_EXHAUSTED"

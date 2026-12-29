@@ -33,7 +33,7 @@ def list_contacts(
 @router.post("", response_model=ContactResponse, status_code=status.HTTP_201_CREATED)
 def create_contact(
     payload: ContactCreate,
-    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN))],
+    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN, Role.GUEST))],
     db: Annotated[Session, Depends(get_db)],
 ) -> ContactResponse:
     return service.create_contact(ctx, db, payload)
@@ -52,7 +52,7 @@ def get_contact(
 def update_contact(
     contact_id: uuid.UUID,
     payload: ContactUpdate,
-    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN))],
+    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN, Role.GUEST))],
     db: Annotated[Session, Depends(get_db)],
 ) -> ContactResponse:
     return service.update_contact(ctx, db, contact_id, payload)
@@ -61,7 +61,7 @@ def update_contact(
 @router.delete("/{contact_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_contact(
     contact_id: uuid.UUID,
-    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN))],
+    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN, Role.GUEST))],
     db: Annotated[Session, Depends(get_db)],
 ) -> None:
     service.soft_delete_contact(ctx, db, contact_id)
@@ -75,7 +75,7 @@ def delete_contact(
 def grant_consent(
     contact_id: uuid.UUID,
     payload: ConsentRequest,
-    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN))],
+    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN, Role.GUEST))],
     db: Annotated[Session, Depends(get_db)],
 ) -> ConsentEventResponse:
     return service.record_consent(ctx, db, contact_id, payload, action=ConsentAction.GRANTED)
@@ -98,7 +98,7 @@ def get_consents(
 def revoke_consent(
     contact_id: uuid.UUID,
     payload: ConsentRequest,
-    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN))],
+    ctx: Annotated[WorkspaceContext, Depends(require_roles(Role.OWNER, Role.ADMIN, Role.GUEST))],
     db: Annotated[Session, Depends(get_db)],
 ) -> ConsentEventResponse:
     return service.record_consent(ctx, db, contact_id, payload, action=ConsentAction.REVOKED)

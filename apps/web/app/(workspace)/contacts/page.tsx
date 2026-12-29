@@ -26,7 +26,7 @@ export default async function ContactsPage() {
         description="A validade é derivada do histórico auditável de concessão e revogação."
         action={<span className="simulation-badge"><span className="live-dot" /> CONSENTIMENTO AUDITÁVEL</span>}
       />
-      <ContactManager initialContacts={contacts} canManage={session.workspace.role === "OWNER" || session.workspace.role === "ADMIN"} />
+      <ContactManager initialContacts={contacts} canManage={session.workspace.role === "OWNER" || session.workspace.role === "ADMIN" || session.workspace.role === "GUEST"} />
     </>
   );
 }
