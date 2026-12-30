@@ -5,6 +5,9 @@ export interface GuestCredentials {
 
 interface GuestEnvironment {
   GUEST_MODE_ENABLED?: string;
+  APP_ENV?: string;
+  NODE_ENV?: string;
+  VERCEL_ENV?: string;
   GUEST_EMAIL?: string;
   GUEST_PASSWORD?: string;
 }

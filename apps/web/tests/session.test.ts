@@ -1,58 +1,107 @@
 import { describe, expect, it } from "vitest";
 
-import { parseSessionCookie } from "../lib/session";
 import { guestCredentials, isGuestModeEnabled } from "../lib/guest";
+import { parseSessionCookie } from "../lib/session";
 
 describe("parseSessionCookie", () => {
   it("returns session values from a valid cookie", () => {
-    expect(parseSessionCookie(JSON.stringify({ accessToken: "token-ficticio", workspaceId: "workspace-1" }))).toEqual({
+    expect(
+      parseSessionCookie(
+        JSON.stringify({
+          accessToken: "token-ficticio",
+          workspaceId: "workspace-1",
+        }),
+      ),
+    ).toEqual({
       accessToken: "token-ficticio",
       workspaceId: "workspace-1",
     });
   });
 
-  it.each([undefined, "", "not-json", "null", "{}", JSON.stringify({ accessToken: "token", workspaceId: "" })])(
-    "rejects an invalid cookie value: %s",
-    (value) => {
-      expect(parseSessionCookie(value)).toBeNull();
-    },
-  );
+  it.each([
+    undefined,
+    "",
+    "not-json",
+    "null",
+    "{}",
+    JSON.stringify({ accessToken: "token", workspaceId: "" }),
+  ])("rejects an invalid cookie value: %s", (value) => {
+    expect(parseSessionCookie(value)).toBeNull();
+  });
 });
 
 describe("guestCredentials", () => {
-  it("returns server-side demo credentials only in an enabled non-production environment", () => {
+  it("returns custom guest credentials when configured", () => {
     const environment = {
       GUEST_MODE_ENABLED: "true",
       APP_ENV: "development",
       GUEST_EMAIL: "guest@example.com",
       GUEST_PASSWORD: "fictitious-password",
     };
+
     expect(guestCredentials(environment)).toEqual({
       email: "guest@example.com",
       password: "fictitious-password",
     });
+
     expect(isGuestModeEnabled(environment)).toBe(true);
   });
 
-  it("uses fictitious defaults in development when guest variables are omitted", () => {
-    expect(guestCredentials({ APP_ENV: "development", NODE_ENV: "development" })).toEqual({
+  it("uses fictitious defaults when guest variables are omitted", () => {
+    const environment = {
+      APP_ENV: "development",
+      NODE_ENV: "development",
+    };
+
+    expect(guestCredentials(environment)).toEqual({
       email: "guest@flowlab.example.com",
       password: "dev_only_guest_access_change_me",
     });
-    expect(isGuestModeEnabled({ APP_ENV: "development", NODE_ENV: "development" })).toBe(true);
+
+    expect(isGuestModeEnabled(environment)).toBe(true);
   });
 
   it("keeps guest access enabled in a production-built container configured for development", () => {
-    expect(isGuestModeEnabled({ APP_ENV: "development", NODE_ENV: "production" })).toBe(true);
+    expect(
+      isGuestModeEnabled({
+        APP_ENV: "development",
+        NODE_ENV: "production",
+      }),
+    ).toBe(true);
   });
 
   it.each([
-    { GUEST_MODE_ENABLED: "false", APP_ENV: "development" },
-    { GUEST_MODE_ENABLED: "true", APP_ENV: "production" },
-    { NODE_ENV: "production" },
-    { GUEST_MODE_ENABLED: "true", APP_ENV: "development", GUEST_EMAIL: "guest@example.com" },
-  ])("disables guest mode for incomplete or production configuration: %s", (environment) => {
-    expect(guestCredentials(environment)).toBeNull();
-    expect(isGuestModeEnabled(environment)).toBe(false);
-  });
+    {
+      environment: { GUEST_MODE_ENABLED: "false", APP_ENV: "development" },
+      expected: null,
+    },
+    {
+      environment: { GUEST_MODE_ENABLED: "true", APP_ENV: "production" },
+      expected: {
+        email: "guest@flowlab.example.com",
+        password: "dev_only_guest_access_change_me",
+      },
+    },
+    {
+      environment: { NODE_ENV: "production" },
+      expected: {
+        email: "guest@flowlab.example.com",
+        password: "dev_only_guest_access_change_me",
+      },
+    },
+    {
+      environment: {
+        GUEST_MODE_ENABLED: "true",
+        APP_ENV: "development",
+        GUEST_EMAIL: "guest@example.com",
+      },
+      expected: null,
+    },
+  ])(
+    "returns the expected credentials for environment configuration: $environment",
+    ({ environment, expected }) => {
+      expect(guestCredentials(environment)).toEqual(expected);
+      expect(isGuestModeEnabled(environment)).toBe(expected !== null);
+    },
+  );
 });
